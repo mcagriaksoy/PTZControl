@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential qt6-base-dev qt6-serialport-dev
+
+      - name: Configure and build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j$(nproc)
+
+      - name: Package Linux binary
+        run: |
+          mkdir -p dist
+          cp build/PTZControl dist/
+          cp LICENSE README.md CHANGELOG.md dist/
+          tar -czvf PTZControl-${{ github.ref_name }}-linux-x86_64.tar.gz -C dist .
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PTZControl-${{ github.ref_name }}-linux-x86_64.tar.gz
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.7.2"
+          modules: "qtserialport"
+
+      - name: Configure and build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release
+
+      - name: Deploy and package Windows binary
+        shell: pwsh
+        run: |
+          mkdir dist
+          Copy-Item build\Release\PTZControl.exe dist\
+          windeployqt --release --no-translations dist\PTZControl.exe
+          Copy-Item LICENSE, README.md, CHANGELOG.md dist\
+          Compress-Archive -Path dist\* -DestinationPath PTZControl-${{ github.ref_name }}-windows-x86_64.zip
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: PTZControl-${{ github.ref_name }}-windows-x86_64.zip
